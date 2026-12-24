@@ -20,6 +20,13 @@ describe("Brackets: an upstream failure is not a missing bracket", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("answers 502 when the NCAA can't be reached", async () => {
+    spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
+    const response = await bracket(2006);
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("answers 502 for a stale query hash, which the NCAA sends as HTTP 200", async () => {
     // Shape recorded from sdataprod.ncaa.com on 2026-12-23 with an unknown sha256Hash.
     spyOn(globalThis, "fetch").mockResolvedValueOnce(

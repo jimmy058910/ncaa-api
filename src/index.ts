@@ -380,9 +380,10 @@ export const app = new Elysia()
       return status(502, message);
     };
 
-    const req = await fetch(url);
+    // an unreachable host or a timeout rejects, and would otherwise leave as a cacheable 500
+    const req = await fetch(url).catch(() => null);
 
-    if (!req.ok) {
+    if (!req?.ok) {
       return upstreamFailure("Error fetching data");
     }
 
