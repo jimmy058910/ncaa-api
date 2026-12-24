@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
 import { getScheduleBySportAndDivision } from "../src/codes";
 import { app } from "../src/index";
 import { sleep } from "bun";
@@ -251,6 +251,11 @@ describe("Stats info", () => {
 
 describe("Header validation", () => {
   // Custom header tests (must be last due to env var)
+  // The key outlives this file: bun runs every test file in one process, so without this the
+  // files that run after it get 401 for every request.
+  afterAll(() => {
+    delete Bun.env.NCAA_HEADER_KEY;
+  });
   it("valid custom header returns 200", async () => {
     Bun.env.NCAA_HEADER_KEY = "valid";
     const response = await app.handle(
