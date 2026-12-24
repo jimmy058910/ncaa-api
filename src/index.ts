@@ -345,7 +345,7 @@ export const app = new Elysia()
       })
   )
   // brackets route to retrieve tournament brackets
-  .get("/brackets/:sport/:division/:year", async ({ cache, cacheKey, params, status }) => {
+  .get("/brackets/:sport/:division/:year", async ({ cache, cacheKey, params, set, status }) => {
     let divisionCode: string | number;
     try {
       divisionCode = getDivisionCode(params.sport, params.division);
@@ -370,22 +370,36 @@ export const app = new Elysia()
       JSON.stringify(variables)
     )}&extensions=${encodeURIComponent(JSON.stringify(extensions))}`;
 
+    // 404 means one thing here: the NCAA answered and has no bracket for that year, which it
+    // reports as an empty `championships` list. BracketForge reads a 404 as "field not announced
+    // yet" and waits quietly, so a failure must not look like one. A stale query hash comes back
+    // as HTTP 200 with `errors` and no `data` (PersistedQueryNotFound), so the status alone
+    // doesn't tell the two apart.
+    const upstreamFailure = (message: string) => {
+      set.headers["Cache-Control"] = "no-store";
+      return status(502, message);
+    };
+
     const req = await fetch(url);
 
     if (!req.ok) {
-      return status(404, "Resource not found");
+      return upstreamFailure("Error fetching data");
     }
 
     try {
       const json = await req.json();
-      if (!json?.data?.championships || json.data.championships.length === 0) {
+      const championships = json?.data?.championships;
+      if (!Array.isArray(championships)) {
+        return upstreamFailure("Unexpected upstream response");
+      }
+      if (championships.length === 0) {
         return status(404, "Resource not found");
       }
       const data = JSON.stringify(json.data);
       cache.set(cacheKey, data);
       return data;
     } catch (_) {
-      return status(502, "Error parsing upstream response");
+      return upstreamFailure("Error parsing upstream response");
     }
   },
     {
